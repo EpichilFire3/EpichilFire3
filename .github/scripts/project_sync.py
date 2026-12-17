@@ -24,7 +24,7 @@ from typing import Any
 
 OWNER = "EpichilFire3"
 NUMBER = 1  # the board's number under its owner
-REPOS = ["EpichilFire3/jsonrag", "EpichilFire3/epf3-skills"]
+REPOS = ["EpichilFire3/jsonrag", "EpichilFire3/epf3-skills", "EpichilFire3/cachewise"]
 BATCH = 50  # mutations in one GraphQL request
 
 BOARD = """
@@ -59,16 +59,20 @@ query($owner: String!, $number: Int!, $after: String) {
 Key = tuple[str, int]  # (repository, issue number)
 
 
+def errors_of(output: str) -> str:
+    """The errors of a GraphQL response, one line each with where and why; empty when there are none."""
+    try:
+        errors = json.loads(output).get("errors") or []
+    except (json.JSONDecodeError, AttributeError):
+        return ""
+    return "\n".join(f"{error.get('type')} at {error.get('path')}: {error.get('message')}" for error in errors)
+
+
 def gh(*arguments: str) -> Any:
     """The JSON that one gh command prints. A failed command stops the run with gh's own message."""
     result = subprocess.run(["gh", *arguments], capture_output=True, text=True)
     if result.returncode != 0:
-        try:  # gh api graphql prints the response, whose errors say where and why
-            errors = json.loads(result.stdout).get("errors", [])
-            detail = "\n".join(f"{error.get('type')} at {error.get('path')}: {error.get('message')}" for error in errors)
-        except (json.JSONDecodeError, AttributeError):
-            detail = ""
-        sys.exit(f"gh {arguments[0]} {arguments[1]} failed:\n{detail or result.stderr.strip()}")
+        sys.exit(f"gh {arguments[0]} {arguments[1]} failed:\n{errors_of(result.stdout) or result.stderr.strip()}")
     return json.loads(result.stdout) if result.stdout.strip() else None
 
 
@@ -113,14 +117,22 @@ def want(issue: dict[str, Any]) -> dict[str, str | None]:
     return {"Status": status, "Start": issue["createdAt"][:10], "End": closed[:10] if closed else None}
 
 
-def mutate(calls: list[str]) -> list[Any]:
-    """Run the mutation fields under aliases, BATCH to a request, and return each one's result in order."""
+def mutate(calls: list[str], failures: list[str]) -> list[Any]:
+    """Run the mutation fields under aliases, BATCH to a request, and return each one's result in order: None for a
+    call that failed, whose error goes on failures. A refused call does not stop the others."""
     results = []
     for start in range(0, len(calls), BATCH):
         chunk = calls[start : start + BATCH]
         body = "\n".join(f"m{index}: {call}" for index, call in enumerate(chunk))
-        data = gh("api", "graphql", "-f", f"query=mutation {{\n{body}\n}}")["data"]
-        results += [data[f"m{index}"] for index in range(len(chunk))]
+        result = subprocess.run(["gh", "api", "graphql", "-f", f"query=mutation {{\n{body}\n}}"],
+                                capture_output=True, text=True)
+        try:
+            data = json.loads(result.stdout).get("data") or {}
+        except (json.JSONDecodeError, AttributeError):
+            data = {}
+        if result.returncode != 0:
+            failures.append(errors_of(result.stdout) or result.stderr.strip())
+        results += [data.get(f"m{index}") for index in range(len(chunk))]
     return results
 
 
@@ -148,31 +160,39 @@ def main() -> None:
     issues = {(repo, issue["number"]): issue for repo in REPOS for issue in read_issues(repo)}
 
     missing = [key for key in issues if key not in items]
+    failures: list[str] = []
     if missing and not arguments.dry_run:
         calls = [
             f"addProjectV2ItemById(input: {{projectId: {literal(project)}, contentId: {literal(issues[key]['id'])}}})"
             " { item { id } }"
             for key in missing
         ]
-        for key, added in zip(missing, mutate(calls)):
-            items[key] = {"id": added["item"]["id"], "Status": None, "Start": None, "End": None}
+        for key, added in zip(missing, mutate(calls, failures)):
+            if added:
+                items[key] = {"id": added["item"]["id"], "Status": None, "Start": None, "End": None}
 
     changes: dict[Key, list[str]] = {key: ["added"] for key in missing}
     writes = []
     for key, issue in issues.items():
-        held = items.get(key, {"id": "", "Status": None, "Start": None, "End": None})
+        held = items.get(key)
+        if held is None and not arguments.dry_run:
+            changes[key] = ["not added"]  # its add failed; its fields wait for the next run
+            continue
+        held = held or {"id": "", "Status": None, "Start": None, "End": None}
         for name, value in want(issue).items():
             if held[name] != value:
                 changes.setdefault(key, []).append(f"{name}={value or 'cleared'}")
                 writes.append(field_write(project, held["id"], fields[name], value))
     if writes and not arguments.dry_run:
-        mutate(writes)
+        mutate(writes, failures)
 
     for (repo, number), changed in changes.items():
         print(f"{repo}#{number}: {', '.join(changed)}")
     verb = "would change" if arguments.dry_run else "changed"
     print(f"{len(issues)} issues in {len(REPOS)} repositories, {len(changes)} {verb}, board {NUMBER} of {OWNER}",
           file=sys.stderr)
+    if failures:
+        sys.exit("some writes failed:\n" + "\n".join(failures))
 
 
 if __name__ == "__main__":

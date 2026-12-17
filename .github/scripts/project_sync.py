@@ -171,29 +171,30 @@ def main() -> None:
             if added:
                 items[key] = {"id": added["item"]["id"], "Status": None, "Start": None, "End": None}
 
-    changes: dict[Key, list[str]] = {key: ["added"] for key in missing}
-    writes = []
+    changes: dict[Key, list[str]] = {key: ["added"] for key in missing if key in items or arguments.dry_run}
+    changes |= {key: ["add refused"] for key in missing if key not in changes}  # its fields wait for the next run
+    writes: list[tuple[Key, str, str]] = []  # (issue, what changes, mutation)
     for key, issue in issues.items():
         held = items.get(key)
         if held is None and not arguments.dry_run:
-            changes[key] = ["not added"]  # its add failed; its fields wait for the next run
             continue
         held = held or {"id": "", "Status": None, "Start": None, "End": None}
         for name, value in want(issue).items():
             if held[name] != value:
-                changes.setdefault(key, []).append(f"{name}={value or 'cleared'}")
-                writes.append(field_write(project, held["id"], fields[name], value))
-    if writes and not arguments.dry_run:
-        mutate(writes, failures)
+                writes.append((key, f"{name}={value or 'cleared'}", field_write(project, held["id"], fields[name], value)))
+    done = mutate([call for _, _, call in writes], failures) if writes and not arguments.dry_run else []
+    for index, (key, change, _) in enumerate(writes):
+        refused = not arguments.dry_run and done[index] is None
+        changes.setdefault(key, []).append(f"{change} refused" if refused else change)
 
     for (repo, number), changed in changes.items():
         print(f"{repo}#{number}: {', '.join(changed)}")
+    applied = sum(1 for changed in changes.values() if any(not part.endswith("refused") for part in changed))
     verb = "would change" if arguments.dry_run else "changed"
-    print(f"{len(issues)} issues in {len(REPOS)} repositories, {len(changes)} {verb}, board {NUMBER} of {OWNER}",
+    print(f"{len(issues)} issues in {len(REPOS)} repositories, {applied} {verb}, board {NUMBER} of {OWNER}",
           file=sys.stderr)
     if failures:
         sys.exit("some writes failed:\n" + "\n".join(failures))
-
 
 if __name__ == "__main__":
     main()

@@ -63,7 +63,12 @@ def gh(*arguments: str) -> Any:
     """The JSON that one gh command prints. A failed command stops the run with gh's own message."""
     result = subprocess.run(["gh", *arguments], capture_output=True, text=True)
     if result.returncode != 0:
-        sys.exit(f"gh {arguments[0]} {arguments[1]} failed:\n{result.stderr.strip()}")
+        try:  # gh api graphql prints the response, whose errors say where and why
+            errors = json.loads(result.stdout).get("errors", [])
+            detail = "\n".join(f"{error.get('type')} at {error.get('path')}: {error.get('message')}" for error in errors)
+        except (json.JSONDecodeError, AttributeError):
+            detail = ""
+        sys.exit(f"gh {arguments[0]} {arguments[1]} failed:\n{detail or result.stderr.strip()}")
     return json.loads(result.stdout) if result.stdout.strip() else None
 
 

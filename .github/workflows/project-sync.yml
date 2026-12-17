@@ -1,0 +1,36 @@
+# Keeps the roadmap board (github.com/users/EpichilFire3/projects/1) in step with the issues of every repository listed
+# in .github/scripts/project_sync.py: each issue is on the board, with its Status, Start and End (the script says how
+# each is read). It runs nightly and on demand. Between runs the board's own workflows add new issues and move Status
+# on close and reopen; this run fills in the dates and catches anything they missed.
+#
+# The workflow's own token cannot read other repositories' issues or write a project that a user owns, so the job runs
+# with the PROJECT_TOKEN secret: a fine-grained token of EpichilFire3 with Issues read on those repositories and
+# Projects read and write. Without the secret the job warns and does nothing.
+name: Project sync
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: project-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sync the board
+        env:
+          GH_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::The PROJECT_TOKEN secret is not set, so the board was not synced."
+            exit 0
+          fi
+          python3 .github/scripts/project_sync.py

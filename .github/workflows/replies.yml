@@ -15,6 +15,7 @@ on:
 permissions:
   contents: read
   issues: write
+  pull-requests: read # without it the listings leave pull requests out, with no error
   actions: read
 
 concurrency:

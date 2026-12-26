@@ -22,6 +22,7 @@ import re
 import subprocess
 import sys
 import time
+from collections import Counter
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -132,6 +133,8 @@ def main() -> None:
     since = arguments.since or read_start()
 
     threads = read_threads(since)
+    for repo, count in sorted(Counter(repo for repo, _, _ in threads).items()):
+        print(f"{repo}: {count} threads updated", file=sys.stderr)
     replies = [reply for repo, thread, own in threads for reply in read_replies(repo, thread, own, since)]
     inbox = find_inbox()
     reports = read(f"repos/{INBOX}/issues/{inbox}/comments", since=since) if inbox else []

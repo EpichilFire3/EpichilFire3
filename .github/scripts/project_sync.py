@@ -8,6 +8,10 @@ Progress when open and labelled `in-progress`, Todo otherwise), Start (the day i
 closed, cleared while it is open). Days are UTC dates. A field that already holds the right value is not written again.
 Board items from repositories outside REPOS are left alone.
 
+An issue filed after the work it records says when the work was done, in a hidden line of its body:
+`<!-- epf3:worked start=2026-12-18 end=2026-12-24 -->`. For such an issue Start and End are those two days (End once the
+issue is closed), so the board shows the work on the days it happened. The dates GitHub itself shows are not changed.
+
 The board is read once, a page of items per GraphQL query, and each repository's issues in one `gh issue list`. The
 writes go out as GraphQL mutations under aliases, BATCH to a request: the adds first, then the field writes.
 
@@ -18,14 +22,16 @@ owner with read access to the repositories' issues and read and write access to 
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 from typing import Any
 
 OWNER = "EpichilFire3"
 NUMBER = 1  # the board's number under its owner
-REPOS = ["EpichilFire3/jsonrag", "EpichilFire3/epf3-skills", "EpichilFire3/cachewise"]
+REPOS = ["EpichilFire3/jsonrag", "EpichilFire3/epf3-skills", "EpichilFire3/cachewise", "EpichilFire3/natspeak"]
 BATCH = 50  # mutations in one GraphQL request
+WORKED = re.compile(r"<!-- epf3:worked start=(\d{4}-\d{2}-\d{2}) end=(\d{4}-\d{2}-\d{2}) -->")  # see the module docstring
 
 BOARD = """
 query($owner: String!, $number: Int!, $after: String) {
@@ -102,7 +108,7 @@ def read_board() -> tuple[str, dict[str, dict[str, Any]], dict[Key, dict[str, An
 
 
 def read_issues(repo: str) -> list[dict[str, Any]]:
-    keys = "id,number,state,createdAt,closedAt,labels"
+    keys = "id,number,state,createdAt,closedAt,labels,body"
     return gh("issue", "list", "--repo", repo, "--state", "all", "--limit", "5000", "--json", keys)
 
 
@@ -114,7 +120,11 @@ def want(issue: dict[str, Any]) -> dict[str, str | None]:
     else:
         status = "In Progress" if "in-progress" in labels else "Todo"
     closed = issue["closedAt"] if issue["state"] == "CLOSED" else None
-    return {"Status": status, "Start": issue["createdAt"][:10], "End": closed[:10] if closed else None}
+    start, end = issue["createdAt"][:10], closed[:10] if closed else None
+    worked = WORKED.search(issue.get("body") or "")
+    if worked:
+        start, end = worked.group(1), worked.group(2) if closed else None
+    return {"Status": status, "Start": start, "End": end}
 
 
 def mutate(calls: list[str], failures: list[str]) -> list[Any]:

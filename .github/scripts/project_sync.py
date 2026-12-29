@@ -178,7 +178,7 @@ def main() -> None:
             for key in missing
         ]
         for key, added in zip(missing, mutate(calls, failures)):
-            if added:
+            if added and added.get("item"):  # GitHub can answer an add with no item; the next run adds it
                 items[key] = {"id": added["item"]["id"], "Status": None, "Start": None, "End": None}
 
     changes: dict[Key, list[str]] = {key: ["added"] for key in missing if key in items or arguments.dry_run}

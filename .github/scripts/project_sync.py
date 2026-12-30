@@ -29,7 +29,13 @@ from typing import Any
 
 OWNER = "EpichilFire3"
 NUMBER = 1  # the board's number under its owner
-REPOS = ["EpichilFire3/jsonrag", "EpichilFire3/epf3-skills", "EpichilFire3/cachewise", "EpichilFire3/natspeak"]
+REPOS = [
+    "EpichilFire3/jsonrag",
+    "EpichilFire3/epf3-skills",
+    "EpichilFire3/cachewise",
+    "EpichilFire3/natspeak",
+    "EpichilFire3/panini-website",
+]
 BATCH = 50  # mutations in one GraphQL request
 WORKED = re.compile(r"<!-- epf3:worked start=(\d{4}-\d{2}-\d{2}) end=(\d{4}-\d{2}-\d{2}) -->")  # see the module docstring
 

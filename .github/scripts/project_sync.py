@@ -36,7 +36,7 @@ REPOS = [
     "EpichilFire3/natspeak",
     "EpichilFire3/panini-website",
 ]
-BATCH = 50  # mutations in one GraphQL request
+BATCH = 20  # mutations in one GraphQL request; GitHub refused 50 once with RESOURCE_LIMITS_EXCEEDED
 WORKED = re.compile(r"<!-- epf3:worked start=(\d{4}-\d{2}-\d{2}) end=(\d{4}-\d{2}-\d{2}) -->")  # see the module docstring
 
 BOARD = """

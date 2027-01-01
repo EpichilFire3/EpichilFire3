@@ -7,7 +7,9 @@ I'm a software developer, mostly working on LLM agents and the Python services b
 - [jsonrag](https://github.com/EpichilFire3/jsonrag): schema-aware retrieval for large JSON and YAML documents (OpenAPI, CycloneDX, Kubernetes CRDs), fitting the right units into an LLM's token budget, with LangChain and MCP integrations.
 - [cachewise](https://github.com/EpichilFire3/cachewise): a local dashboard that makes LLM session caches visible: what each cache is worth, how long it lasts, and what it costs in money and waiting to rebuild, read from Claude Code transcripts.
 - [natspeak](https://github.com/EpichilFire3/natspeak): a Python kit that makes text-to-speech say amounts, dates, times, phone numbers and codes clearly on phone calls, in Hindi, Marathi, Gujarati and Indian English, with an evaluation that measures whether it helps.
+- [prevUI](https://github.com/EpichilFire3/prevUI): a browser extension for reviewing a web page the way you review a doc: click a piece of the page, say what should change, and export the list for a coding agent.
 - [epf3-skills](https://github.com/EpichilFire3/epf3-skills): Claude Code skills, agents and hooks that take a side project from idea to spec, tickets, code, blind tests, review and merge.
+- [Panini Advisors](https://paniniadvisors.in): the website of Panini Advisory Services, a Mumbai investment bank, built as a static Astro site.
 
 [Roadmap](https://github.com/users/EpichilFire3/projects/1): what's planned, in progress and done across these repos.
 
